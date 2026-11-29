@@ -8,3 +8,8 @@ app.db
 /backend/logs/
 /frontend/playwright-report/
 /frontend/test-results/
+.env
+.env.*
+!.env.example
+!/backend/.env.example
+!/frontend/.env.example
