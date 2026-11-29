@@ -2,6 +2,10 @@ export const COMMANDS = {
     cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
         ["Relative Path", "Reach a folder from its parent using a relative path."],
     ] }] },
+    head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
+        ["First Lines", "Show a requested number of first lines."],
+        ["First Bytes", "Show a requested number of first bytes."],
+    ] }] },
     tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
         ["Last Lines", "Show a requested number of last lines."],
         ["Last Bytes", "Show a requested number of last bytes."],
