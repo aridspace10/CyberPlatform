@@ -2,6 +2,9 @@ export const COMMANDS = {
     pwd: { description: "Print the current directory after navigating to it", groups: [{ name: "Navigation", options: [
         ["Current Path", "Move to a target folder, then print its exact path."],
     ] }] },
+    echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
+        ["Phrase", "Print an exact phrase containing spaces."],
+    ] }] },
     ls: { description: "List files and folders", groups: [{ name: "Listing", options: [
         ["Show Hidden", "Include hidden entries."], ["Long Listing", "Show detailed file information."],
     ] }] },

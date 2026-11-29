@@ -665,6 +665,7 @@ class CommandLine:
             return CommandResult(0, stdout=self.useage(command))
 
         observed_args = tuple(ctx.args)
+        inode_ids = ()
         if command in {"ls", "cat", "wc", "pwd"}:
             paths = [
                 arg for arg in observed_args
@@ -679,7 +680,9 @@ class CommandLine:
             if command == "pwd":
                 inode_ids = (sys.fs.current.inode.id,)
         result = handler(ctx)
-        if command in {"ls", "cat", "wc", "pwd"} and result.status == 0:
+        if command == "echo" and result.status == 0:
+            inode_ids = ()
+        if command in {"cat", "echo", "ls", "pwd", "wc"} and result.status == 0:
             sys.shell.command_runs.append(
                 CommandRun(command, observed_args, inode_ids, tuple(result.stdout))
             )
