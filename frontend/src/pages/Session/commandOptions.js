@@ -3,6 +3,9 @@ export const COMMANDS = {
         ["Last Lines", "Show a requested number of last lines."],
         ["Last Bytes", "Show a requested number of last bytes."],
     ] }] },
+    echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
+        ["Phrase", "Print an exact phrase containing spaces."],
+    ] }] },
     ls: { description: "List files and folders", groups: [{ name: "Listing", options: [
         ["Show Hidden", "Include hidden entries."], ["Long Listing", "Show detailed file information."],
     ] }] },
