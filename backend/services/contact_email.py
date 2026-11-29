@@ -1,11 +1,12 @@
 """Send clearly structured contact reports through a configured SMTP service."""
 
-import os
 import smtplib
 import ssl
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from uuid import uuid4
+
+from config import load_settings
 
 
 class EmailNotConfigured(Exception):
@@ -13,21 +14,17 @@ class EmailNotConfigured(Exception):
 
 
 def send_contact_report(report) -> str:
-    host = os.environ.get("CYBERPLATFORM_SMTP_HOST", "").strip()
-    sender = os.environ.get("CYBERPLATFORM_CONTACT_FROM", "").strip()
-    recipient = os.environ.get("CYBERPLATFORM_CONTACT_TO", "").strip()
-    username = os.environ.get("CYBERPLATFORM_SMTP_USERNAME", "").strip()
-    password = os.environ.get("CYBERPLATFORM_SMTP_PASSWORD", "")
-    security = os.environ.get("CYBERPLATFORM_SMTP_SECURITY", "starttls").lower()
+    settings = load_settings()
+    host = settings.smtp_host
+    sender = settings.contact_from
+    recipient = settings.contact_to
+    username = settings.smtp_username
+    password = settings.smtp_password
+    security = settings.smtp_security
 
     if not all((host, sender, recipient)) or bool(username) != bool(password):
         raise EmailNotConfigured("Contact email settings are incomplete")
-    if security not in ("starttls", "ssl"):
-        raise EmailNotConfigured("Contact email security must be starttls or ssl")
-
-    port = int(
-        os.environ.get("CYBERPLATFORM_SMTP_PORT", "465" if security == "ssl" else "587")
-    )
+    port = settings.smtp_port
     reference = f"CP-{uuid4().hex[:10].upper()}"
     category = report.category.value
     received_at = datetime.now(timezone.utc).isoformat(timespec="seconds")

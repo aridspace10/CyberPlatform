@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { enterTutorial } from "./api/sessions";
+import { IS_DEV } from "./api/config";
 import { useAuth } from "./auth/useAuth";
 import HomepageAd from "./HomepageAd";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
@@ -119,7 +120,7 @@ export default function Homepage() {
           {user ? sandboxButton("Enter your Sandbox") : <div className="home-cta-actions"><Link className="home-button home-button-primary" to="/signup">Create an account <span aria-hidden="true">↗</span></Link><Link to="/login">Already have an account? Sign in</Link></div>}
         </section>
 
-        {import.meta.env.DEV && !PUBLIC_SANDBOX_ONLY && <section className="home-dev-tools" aria-label="Local development tools"><h2>Local development tools</h2><p>Multiplayer sessions are still under development.</p><Link to="/sessions">Browse sessions</Link></section>}
+        {IS_DEV && !PUBLIC_SANDBOX_ONLY && <section className="home-dev-tools" aria-label="Local development tools"><h2>Local development tools</h2><p>Multiplayer sessions are still under development.</p><Link to="/sessions">Browse sessions</Link></section>}
       </main>
 
       <SiteFooter user={user} onLogout={logout} />
