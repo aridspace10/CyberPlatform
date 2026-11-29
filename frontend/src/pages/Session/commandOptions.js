@@ -2,6 +2,9 @@ export const COMMANDS = {
     rm: { description: "Remove disposable files or folders", groups: [{ name: "Deletion", options: [
         ["Remove Tree", "Remove a folder and its contents recursively."],
     ] }] },
+    echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
+        ["Phrase", "Print an exact phrase containing spaces."],
+    ] }] },
     ls: { description: "List files and folders", groups: [{ name: "Listing", options: [
         ["Show Hidden", "Include hidden entries."], ["Long Listing", "Show detailed file information."],
     ] }] },
