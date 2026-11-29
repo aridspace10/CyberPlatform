@@ -2,6 +2,10 @@ export const COMMANDS = {
     cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
         ["Relative Path", "Reach a folder from its parent using a relative path."],
     ] }] },
+    tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
+        ["Last Lines", "Show a requested number of last lines."],
+        ["Last Bytes", "Show a requested number of last bytes."],
+    ] }] },
     echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
         ["Phrase", "Print an exact phrase containing spaces."],
     ] }] },
