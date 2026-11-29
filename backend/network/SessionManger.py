@@ -284,6 +284,13 @@ class GameSession:
             player_ids = [str(player.user_id) for player in self.connected_players()]
             if not manager.is_expired() and not manager.all_finished(player_ids):
                 raise ValueError("The final round is still in progress")
+            all_player_ids = [str(player.user_id) for player in self.players.values()]
+            if manager.all_finished(all_player_ids):
+                manager.finish_reason = "all_questions_completed"
+            elif manager.is_expired():
+                manager.finish_reason = "time_expired"
+            else:
+                manager.finish_reason = "rounds_exhausted"
             manager.finished = True
             self.state = "finished"
             if broadcast:
