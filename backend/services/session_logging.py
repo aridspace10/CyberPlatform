@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from config import load_settings
 from services.security_settings import settings
 
 _locks_guard = threading.Lock()
@@ -41,12 +42,7 @@ class SessionLogger:
 
     def __init__(self, session_id: str) -> None:
         self.session_id = str(session_id)
-        configured_root = os.environ.get("CYBERPLATFORM_LOG_DIR")
-        root = (
-            Path(configured_root).expanduser()
-            if configured_root
-            else Path(__file__).resolve().parents[1] / "logs" / "sessions"
-        )
+        root = load_settings().log_dir
         readable_id = re.sub(r"[^A-Za-z0-9_.-]", "_", self.session_id).strip(".")
         readable_id = readable_id[:48] or "session"
         suffix = hashlib.sha256(self.session_id.encode("utf-8")).hexdigest()
