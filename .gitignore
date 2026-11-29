@@ -7,3 +7,8 @@ app.db
 /docs
 /backend/logs/
 *.runtime.lock
+.env
+.env.*
+!.env.example
+!/backend/.env.example
+!/frontend/.env.example

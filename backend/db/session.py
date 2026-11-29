@@ -1,9 +1,10 @@
+from config import load_settings
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from .modals import Base
 
-DATABASE_URL = "sqlite:///./app.db"
+DATABASE_URL = f"sqlite:///{load_settings().database_path.as_posix()}"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
