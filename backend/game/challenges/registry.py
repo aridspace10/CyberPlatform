@@ -5,6 +5,7 @@ from .echo import EchoPack
 from .grep import GrepPack
 from .ls import LsPack
 from .sed import SedPack
+from .tail import TailPack
 from .touch import TouchPack
 from .wc import WcPack
 
@@ -15,6 +16,7 @@ PACK_TYPES = {
     "wc": WcPack,
     "grep": GrepPack,
     "sed": SedPack,
+    "tail": TailPack,
     "touch": TouchPack,
 }
 

@@ -2,6 +2,10 @@ export const COMMANDS = {
     touch: { description: "Create files or update their timestamps", groups: [{ name: "Files", options: [
         ["Update Modified Time", "Set a file's modification time without changing its access time."],
     ] }] },
+    tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
+        ["Last Lines", "Show a requested number of last lines."],
+        ["Last Bytes", "Show a requested number of last bytes."],
+    ] }] },
     echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
         ["Phrase", "Print an exact phrase containing spaces."],
     ] }] },

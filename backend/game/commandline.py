@@ -666,7 +666,7 @@ class CommandLine:
 
         observed_args = tuple(ctx.args)
         inode_ids = ()
-        if command in {"ls", "cat", "wc"}:
+        if command in {"ls", "cat", "wc", "tail"}:
             paths = [
                 arg for arg in observed_args
                 if arg != "--" and not arg.startswith("-")
@@ -687,7 +687,7 @@ class CommandLine:
             inode_ids = tuple(
                 node.inode.id for node in nodes if isinstance(node, FileNode)
             )
-        if command in {"cat", "echo", "ls", "touch", "wc"} and result.status == 0:
+        if command in {"cat", "echo", "ls", "tail", "touch", "wc"} and result.status == 0:
             sys.shell.command_runs.append(
                 CommandRun(command, observed_args, inode_ids, tuple(result.stdout))
             )
