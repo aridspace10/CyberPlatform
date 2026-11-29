@@ -9,7 +9,7 @@ from fractions import Fraction
 from typing import Any, Literal, Tuple
 import struct
 import zlib
-
+import gzip as gzip_lib
 from game.Context import CommandContext, ExecutionContext, SystemContext
 from game.filenode import FileNode
 from game.inode import Inode, NodeType
@@ -146,7 +146,7 @@ class CommandLine:
             if isinstance(node, str):
                 return node
 
-        if node.get_type() != NodeType.FILE:
+        if node is None or node.get_type() != NodeType.FILE:
             return "Not a regular file"
         if error := sys.fs.permission_error(node, "w"):
             return error
@@ -287,7 +287,7 @@ class CommandLine:
     def _run_andor_rest(
         self,
         result: CommandResult,
-        rest: list[tuple[str, Pipe]],
+        rest: list[tuple[Literal["&&", "||"], Pipe]],
         sys: SystemContext,
         exec_ctx: ExecutionContext,
     ) -> CommandResult:
@@ -781,8 +781,139 @@ class CommandLine:
             return CommandResult(1, stderr=["tar: no action given"])
         if not arch_name:
             return CommandResult(1, stderr=["tar: no archive name given"])
-        if action != "create":
-            return CommandResult(1, stderr=["tar: option not implemented"])
+   
+        if action == "extract":
+            # Get archive
+            fn = ctx.system.fs.get_file(arch_name)
+
+            if isinstance(fn, str) or fn is None:
+                return CommandResult(
+                    1, stderr=[f"tar: {arch_name}: not found"]
+                )
+
+            if fn.get_type() != NodeType.FILE:
+                return CommandResult(
+                    1, stderr=[f"tar: {arch_name}: not a regular file"]
+                )
+
+            content = fn.inode.get_byte_data()
+
+            # Decompress GZIP if required
+            if gzip:
+                try:
+                    content = gzip_lib.decompress(content)
+                except (OSError, EOFError, zlib.error):
+                    return CommandResult(
+                        1, stderr=["tar: invalid gzip archive"]
+                    )
+
+            offset = 0
+
+            while offset + 512 <= len(content):
+
+                # Read header
+                header = content[offset:offset + 512]
+
+                # Check end of archive
+                if header == b"\0" * 512:
+                    return CommandResult(0, stdout=stdout)
+
+                # Verify header checksum
+                try:
+                    expected_checksum = int(
+                        header[148:156].strip(b"\0 "), 8
+                    )
+                except ValueError:
+                    return CommandResult(
+                        1, stderr=["tar: invalid checksum field"]
+                    )
+
+                checksum_header = bytearray(header)
+                checksum_header[148:156] = b"        "
+
+                if sum(checksum_header) != expected_checksum:
+                    return CommandResult(
+                        1, stderr=["tar: invalid header checksum"]
+                    )
+
+                # Parse filename and size
+                try:
+                    filename = (
+                        header[0:100]
+                        .split(b"\0", 1)[0]
+                        .decode("utf-8")
+                    )
+
+                    size = int(
+                        header[124:136].strip(b"\0 "), 8
+                    )
+
+                except (ValueError, UnicodeDecodeError):
+                    return CommandResult(
+                        1, stderr=["tar: invalid archive header"]
+                    )
+
+                # Parse file type
+                file_type = header[156:157]
+
+                # Move past header
+                offset += 512
+
+                # Calculate padding
+                padding = (-size) % 512
+
+                # Check for truncated or invalid data
+                if size < 0 or offset + size + padding > len(content):
+                    return CommandResult(
+                        1, stderr=["tar: unexpected end of archive"]
+                    )
+
+                # Read file contents
+                file_data = content[offset:offset + size]
+
+                # Move to next header
+                offset += size + padding
+
+                # Only support regular files for now
+                if file_type not in (b"0", b"\0"):
+                    return CommandResult(
+                        1, stderr=[f"tar: {filename}: unsupported file type"]
+                    )
+
+                # Prevent extraction outside the current directory
+                if (
+                    not filename
+                    or filename in (".", "..")
+                    or "/" in filename
+                    or "\\" in filename
+                ):
+                    return CommandResult(
+                        1, stderr=[f"tar: {filename}: unsupported path"]
+                    )
+
+                # Create inode
+                inode = Inode(NodeType.FILE)
+                inode.set_byte_data(file_data)
+
+                # Add file to filesystem
+                error = ctx.system.fs.create_child(
+                    ctx.system.fs.current,
+                    filename,
+                    inode
+                )
+
+                if error:
+                    return CommandResult(
+                        1, stderr=[f"tar: {filename}: {error}"]
+                    )
+
+                if verbose:
+                    stdout.append(filename)
+
+            return CommandResult(
+                1, stderr=["tar: unexpected end of archive"]
+            )
+
 
         if action == "create":
             if not files:

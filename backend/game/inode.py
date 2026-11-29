@@ -133,7 +133,7 @@ class Inode:
         self.data = bytes(data)
         self.mtime = datetime.now()
 
-    def append_byte_data(self, data: bytes) -> None:
+    def append_byte_data(self, data: bytes | bytearray) -> None:
         if not data:
             return
 
