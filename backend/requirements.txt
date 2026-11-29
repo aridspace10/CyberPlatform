@@ -25,3 +25,4 @@ pytest
 mypy
 pre-commit
 pytest-cov
+python-dotenv

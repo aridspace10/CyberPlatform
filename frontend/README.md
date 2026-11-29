@@ -1,5 +1,8 @@
 # React + Vite
 
+See [environment configuration](../CONFIGURATION.md) for the backend and frontend
+`.env.example` files, deployment requirements, and the full variable list.
+
 ## Backend URL
 
 The frontend uses `http://localhost:8000` for local development. For a hosted

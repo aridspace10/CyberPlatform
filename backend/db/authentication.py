@@ -1,7 +1,7 @@
-import os
 import secrets
 from datetime import datetime, timedelta
 
+from config import load_settings
 from db.modals import User
 from db.session import get_db
 from fastapi import Depends, HTTPException
@@ -25,7 +25,7 @@ class TokenResponse(BaseModel):
 
 
 ### JWT handling ###
-SECRET_KEY = os.environ.get("CYBERPLATFORM_JWT_SECRET") or secrets.token_urlsafe(32)
+SECRET_KEY = load_settings().jwt_secret or secrets.token_urlsafe(32)
 ALGORITHM = "HS256"
 
 
