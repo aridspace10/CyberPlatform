@@ -1,7 +1,12 @@
-export const BACKEND_URL = (
-  import.meta.env.VITE_BACKEND_URL || "http://localhost:8000"
-).replace(/\/+$/, "");
+import { readFrontendConfig } from "./configValues";
 
-export const API_URL = `${BACKEND_URL}/api`;
-export const USERS_URL = `${BACKEND_URL}/users`;
-export const WEBSOCKET_URL = BACKEND_URL.replace(/^http/, "ws");
+export const {
+  IS_DEV,
+  ADS_ENABLED,
+  ADSENSE_CLIENT,
+  ADSENSE_SLOT,
+  BACKEND_URL,
+  API_URL,
+  USERS_URL,
+  WEBSOCKET_URL,
+} = readFrontendConfig(import.meta.env);
