@@ -1,10 +1,11 @@
+from config import load_settings
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
-from .configuration import check_database_storage, database_path, database_url
+from .configuration import check_database_storage, database_url
 from .modals import Base
 
-DATABASE_PATH = database_path()
+DATABASE_PATH = load_settings().database_path
 DATABASE_URL = database_url(DATABASE_PATH)
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})

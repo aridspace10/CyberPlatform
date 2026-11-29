@@ -8,3 +8,8 @@ app.db
 *.db-wal
 /docs
 /backend/logs/
+.env
+.env.*
+!.env.example
+!/backend/.env.example
+!/frontend/.env.example
