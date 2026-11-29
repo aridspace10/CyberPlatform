@@ -3,6 +3,7 @@
 from .cat import CatPack
 from .echo import EchoPack
 from .grep import GrepPack
+from .head import HeadPack
 from .ls import LsPack
 from .mkdir import MkdirPack
 from .sed import SedPack
@@ -15,6 +16,7 @@ PACK_TYPES = {
     "echo": EchoPack,
     "wc": WcPack,
     "grep": GrepPack,
+    "head": HeadPack,
     "sed": SedPack,
     "mkdir": MkdirPack,
     "tail": TailPack,

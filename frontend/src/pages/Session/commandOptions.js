@@ -2,6 +2,10 @@ export const COMMANDS = {
     mkdir: { description: "Create directories", groups: [{ name: "Directories", options: [
         ["Create Parents", "Create missing parent directories along the path."],
     ] }] },
+    head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
+        ["First Lines", "Show a requested number of first lines."],
+        ["First Bytes", "Show a requested number of first bytes."],
+    ] }] },
     tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
         ["Last Lines", "Show a requested number of last lines."],
         ["Last Bytes", "Show a requested number of last bytes."],
