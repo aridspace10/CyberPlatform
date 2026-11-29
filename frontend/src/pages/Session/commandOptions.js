@@ -2,6 +2,9 @@ export const COMMANDS = {
     cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
         ["Relative Path", "Reach a folder from its parent using a relative path."],
     ] }] },
+    echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
+        ["Phrase", "Print an exact phrase containing spaces."],
+    ] }] },
     ls: { description: "List files and folders", groups: [{ name: "Listing", options: [
         ["Show Hidden", "Include hidden entries."], ["Long Listing", "Show detailed file information."],
     ] }] },

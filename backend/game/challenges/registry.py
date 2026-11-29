@@ -2,6 +2,7 @@
 
 from .cat import CatPack
 from .cd import CdPack
+from .echo import EchoPack
 from .grep import GrepPack
 from .ls import LsPack
 from .sed import SedPack
@@ -11,6 +12,7 @@ PACK_TYPES = {
     "cd": CdPack,
     "ls": LsPack,
     "cat": CatPack,
+    "echo": EchoPack,
     "wc": WcPack,
     "grep": GrepPack,
     "sed": SedPack,
