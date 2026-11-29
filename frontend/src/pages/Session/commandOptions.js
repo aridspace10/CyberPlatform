@@ -2,6 +2,10 @@ export const COMMANDS = {
     pwd: { description: "Print the current directory after navigating to it", groups: [{ name: "Navigation", options: [
         ["Current Path", "Move to a target folder, then print its exact path."],
     ] }] },
+    tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
+        ["Last Lines", "Show a requested number of last lines."],
+        ["Last Bytes", "Show a requested number of last bytes."],
+    ] }] },
     echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
         ["Phrase", "Print an exact phrase containing spaces."],
     ] }] },
