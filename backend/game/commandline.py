@@ -666,7 +666,7 @@ class CommandLine:
 
         observed_args = tuple(ctx.args)
         inode_ids = ()
-        if command in {"ls", "cat", "wc", "rm", "tail"}:
+        if command in {"ls", "cat", "wc", "head", "rm", "tail"}:
             paths = [
                 arg for arg in observed_args
                 if arg != "--" and not arg.startswith("-")
@@ -680,7 +680,7 @@ class CommandLine:
         result = handler(ctx)
         if command == "echo" and result.status == 0:
             inode_ids = ()
-        if command in {"cat", "echo", "ls", "rm", "tail", "wc"} and result.status == 0:
+        if command in {"cat", "echo", "head", "ls", "rm", "tail", "wc"} and result.status == 0:
             sys.shell.command_runs.append(
                 CommandRun(command, observed_args, inode_ids, tuple(result.stdout))
             )

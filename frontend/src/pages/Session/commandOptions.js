@@ -2,6 +2,10 @@ export const COMMANDS = {
     rm: { description: "Remove disposable files or folders", groups: [{ name: "Deletion", options: [
         ["Remove Tree", "Remove a folder and its contents recursively."],
     ] }] },
+    head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
+        ["First Lines", "Show a requested number of first lines."],
+        ["First Bytes", "Show a requested number of first bytes."],
+    ] }] },
     tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
         ["Last Lines", "Show a requested number of last lines."],
         ["Last Bytes", "Show a requested number of last bytes."],
