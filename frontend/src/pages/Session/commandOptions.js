@@ -3,6 +3,10 @@ export const COMMANDS = {
         ["First Lines", "Show a requested number of first lines."],
         ["First Bytes", "Show a requested number of first bytes."],
     ] }] },
+    tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
+        ["Last Lines", "Show a requested number of last lines."],
+        ["Last Bytes", "Show a requested number of last bytes."],
+    ] }] },
     echo: { description: "Print text in the terminal", groups: [{ name: "Output", options: [
         ["Phrase", "Print an exact phrase containing spaces."],
     ] }] },
