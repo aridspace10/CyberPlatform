@@ -6,6 +6,7 @@ from .grep import GrepPack
 from .ls import LsPack
 from .mkdir import MkdirPack
 from .sed import SedPack
+from .tail import TailPack
 from .wc import WcPack
 
 PACK_TYPES = {
@@ -16,6 +17,7 @@ PACK_TYPES = {
     "grep": GrepPack,
     "sed": SedPack,
     "mkdir": MkdirPack,
+    "tail": TailPack,
 }
 
 QUESTION_MODES = {command: pack_type.modes for command, pack_type in PACK_TYPES.items()}
