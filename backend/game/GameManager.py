@@ -5,22 +5,31 @@ import random
 import secrets
 import time
 from dataclasses import asdict
+from datetime import datetime
 
 from .ChallengeEngine import ChallengeEngine
 from .challenges.core import Challenge, FileContentGoal, Observation, OutputGoal
 from .challenges.grep import GrepGoal
+from .challenges.head import HeadGoal
 from .challenges.planner import RoundPlanner
 from .challenges.registry import QUESTION_MODES
 from .challenges.sed import SedGoal
+from .challenges.tail import TailGoal
+from .challenges.touch import TouchGoal
 from .ShellState import CommandRun, GrepMatch, SedChange, ShellState
 
 DEFAULT_QUESTION_COUNT = 10
 GOAL_TYPES = {
-    goal.__name__: goal for goal in (OutputGoal, FileContentGoal, GrepGoal, SedGoal)
+    goal.__name__: goal
+    for goal in (
+        OutputGoal, FileContentGoal, GrepGoal, SedGoal, HeadGoal, TailGoal, TouchGoal
+    )
 }
 
 
 def _encode(value):
+    if isinstance(value, datetime):
+        return {"__datetime__": value.isoformat()}
     if isinstance(value, tuple):
         return {"__tuple__": [_encode(item) for item in value]}
     if isinstance(value, (set, frozenset)):
@@ -34,6 +43,8 @@ def _encode(value):
 
 def _decode(value):
     if isinstance(value, dict):
+        if set(value) == {"__datetime__"}:
+            return datetime.fromisoformat(value["__datetime__"])
         if set(value) == {"__tuple__"}:
             return tuple(_decode(item) for item in value["__tuple__"])
         if set(value) == {"__set__"}:
@@ -70,6 +81,7 @@ class GameManager:
         self.round_number = 0
         self.deadline: float | None = None
         self.finished = False
+        self.finish_reason: str | None = None
 
     def set_config(self, config: dict) -> None:
         self.init_config = copy.deepcopy(config)
@@ -107,6 +119,7 @@ class GameManager:
         self.round_number = 0
         self.deadline = None
         self.finished = False
+        self.finish_reason = None
 
     def get_shell(self) -> dict:
         return {
@@ -125,6 +138,7 @@ class GameManager:
             "round": self.round_number,
             "deadline": self.deadline,
             "finished": self.finished,
+            "finish_reason": self.finish_reason,
             "shell": self.get_shell(),
             "questions": list(self.questions),
             "answers": _encode(self._answers),
@@ -153,6 +167,7 @@ class GameManager:
         self.round_number = int(state["round"])
         self.deadline = state["deadline"]
         self.finished = bool(state["finished"])
+        self.finish_reason = state.get("finish_reason")
         self.questions = list(state["questions"])
         self._answers = _decode(state["answers"])
         self._completed = {
@@ -315,6 +330,7 @@ class GameManager:
             "rounds": self.num_rounds,
             "deadline": self.deadline,
             "finished": self.finished,
+            "finishReason": self.finish_reason,
             "questions": questions,
             "progress": {
                 "completed": len(completed),
