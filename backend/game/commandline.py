@@ -692,7 +692,16 @@ class CommandLine:
                     tuple(result.stdout),
                 )
             )
-        if command in {"cat", "echo", "head", "ls", "tail", "wc"} and result.status == 0:
+        if command == "touch" and result.status == 0:
+            nodes = [
+                sys.fs.resolve(arg)
+                for arg in observed_args
+                if arg != "--" and not arg.startswith("-")
+            ]
+            inode_ids = tuple(
+                node.inode.id for node in nodes if isinstance(node, FileNode)
+            )
+        if command in {"cat", "echo", "head", "ls", "tail", "touch", "wc"} and result.status == 0:
             sys.shell.command_runs.append(
                 CommandRun(command, observed_args, inode_ids, tuple(result.stdout))
             )

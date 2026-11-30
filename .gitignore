@@ -6,6 +6,7 @@ node_modules
 app.db
 /docs
 /backend/logs/
+*.runtime.lock
 .env
 .env.*
 !.env.example

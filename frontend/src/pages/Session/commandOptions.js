@@ -2,6 +2,9 @@ export const COMMANDS = {
     cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
         ["Relative Path", "Reach a folder from its parent using a relative path."],
     ] }] },
+    touch: { description: "Create files or update their timestamps", groups: [{ name: "Files", options: [
+        ["Update Modified Time", "Set a file's modification time without changing its access time."],
+    ] }] },
     head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
         ["First Lines", "Show a requested number of first lines."],
         ["First Bytes", "Show a requested number of first bytes."],
