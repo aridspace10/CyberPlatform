@@ -8,6 +8,7 @@ app.db
 /backend/logs/
 /frontend/playwright-report/
 /frontend/test-results/
+*.runtime.lock
 .env
 .env.*
 !.env.example
