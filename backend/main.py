@@ -1,7 +1,7 @@
-import os
 from contextlib import asynccontextmanager
 
 from api.sessions import router as sessions_router
+from config import load_settings
 from db.seed import seed_db
 from db.session import Base, SessionLocal, engine
 from fastapi import FastAPI
@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from network.SessionManger import session_manager
 from network.WebsocketServer import router as websocket_router
 from routers import contact, users
+from services.single_worker import single_game_worker
 
 
 @asynccontextmanager
@@ -29,17 +30,20 @@ async def lifespan(app: FastAPI):
     await session_manager.close_all()
 
 
-app = FastAPI(lifespan=lifespan)
+@asynccontextmanager
+async def single_worker_lifespan(app: FastAPI):
+    with single_game_worker():
+        async with lifespan(app):
+            yield
+
+
+app = FastAPI(lifespan=single_worker_lifespan)
+
+settings = load_settings()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        origin.strip()
-        for origin in os.environ.get(
-            "CYBERPLATFORM_CORS_ORIGINS", "http://localhost:5173"
-        ).split(",")
-        if origin.strip()
-    ],
+    allow_origins=list(settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
