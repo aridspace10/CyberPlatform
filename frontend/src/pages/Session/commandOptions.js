@@ -2,6 +2,9 @@ export const COMMANDS = {
     mkdir: { description: "Create directories", groups: [{ name: "Directories", options: [
         ["Create Parents", "Create missing parent directories along the path."],
     ] }] },
+    touch: { description: "Create files or update their timestamps", groups: [{ name: "Files", options: [
+        ["Update Modified Time", "Set a file's modification time without changing its access time."],
+    ] }] },
     head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
         ["First Lines", "Show a requested number of first lines."],
         ["First Bytes", "Show a requested number of first bytes."],
