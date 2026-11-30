@@ -8,6 +8,7 @@ from .ls import LsPack
 from .rm import RmPack
 from .sed import SedPack
 from .tail import TailPack
+from .touch import TouchPack
 from .wc import WcPack
 
 PACK_TYPES = {
@@ -20,6 +21,7 @@ PACK_TYPES = {
     "sed": SedPack,
     "rm": RmPack,
     "tail": TailPack,
+    "touch": TouchPack,
 }
 
 QUESTION_MODES = {command: pack_type.modes for command, pack_type in PACK_TYPES.items()}
