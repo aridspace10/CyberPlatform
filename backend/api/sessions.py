@@ -20,6 +20,7 @@ from game.GameManager import QUESTION_MODES, GameManager
 from jose import JWTError
 from network.SessionManger import session_manager
 from pydantic import BaseModel, ConfigDict, Field
+from services.game_state import transition_and_persist
 from services.security_settings import settings
 from services.session_logging import SessionLogger
 from services.session_service import (
@@ -107,7 +108,7 @@ def require_session_member(db: Session, session_id: int, user_id: int):
 
 
 class StateUpdate(BaseModel):
-    state: str
+    state: Literal["running", "finished"]
 
 
 class CommandSelection(BaseModel):
@@ -239,12 +240,17 @@ async def session_create(
     scenario = get_scenario_byname(db, config.gameType)
     if scenario is None:
         raise HTTPException(status_code=404, detail="Game type not found")
+    if scenario.name != "MiniGames":
+        raise HTTPException(
+            status_code=422,
+            detail="Only MiniGames sessions can be created here; use Sandbox for Tutorial",
+        )
     selected_commands = {
         name for name, selection in config.commands.items() if selection.selected
     }
-    if config.gameType == "MiniGames" and not selected_commands:
+    if not selected_commands:
         raise HTTPException(status_code=422, detail="Select a command for MiniGames")
-    if config.gameType == "MiniGames" and selected_commands - set(QUESTION_MODES):
+    if selected_commands - set(QUESTION_MODES):
         raise HTTPException(
             status_code=422,
             detail="A selected command has no MiniGames questions",
@@ -282,7 +288,7 @@ async def session_create(
         )
         runtime_session.state = initial_state
         runtime_session.game_manager.set_config(config_data)
-        if config.playType == "SinglePlayer" and config.gameType == "MiniGames":
+        if config.playType == "SinglePlayer":
             runtime_session.game_manager.start_round([str(user_id)])
 
         db.add(
@@ -596,9 +602,13 @@ async def update_session_state(
         raise HTTPException(
             status_code=403, detail="Only the host can change session state"
         )
-    success = await session_manager.set_session_state(session_id, body.state)
-    if not success:
-        raise HTTPException(status_code=400, detail="Invalid session or state")
+    runtime = session_manager.get_session(session_id)
+    if runtime == "404":
+        raise HTTPException(status_code=404, detail="Session runtime not found")
+    try:
+        await transition_and_persist(db, database_session, runtime, body.state)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
     return {"session_id": session_id, "state": body.state}
 

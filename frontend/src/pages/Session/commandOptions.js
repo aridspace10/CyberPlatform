@@ -1,4 +1,11 @@
 export const COMMANDS = {
+    touch: { description: "Create files or update their timestamps", groups: [{ name: "Files", options: [
+        ["Update Modified Time", "Set a file's modification time without changing its access time."],
+    ] }] },
+    head: { description: "Read the beginning of a file", groups: [{ name: "Output", options: [
+        ["First Lines", "Show a requested number of first lines."],
+        ["First Bytes", "Show a requested number of first bytes."],
+    ] }] },
     tail: { description: "Read the end of a file", groups: [{ name: "Output", options: [
         ["Last Lines", "Show a requested number of last lines."],
         ["Last Bytes", "Show a requested number of last bytes."],
