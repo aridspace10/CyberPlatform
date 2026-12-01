@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from services.game_persistence import persist_checkpoint
+
 
 async def transition_and_persist(db, saved_session, runtime, new_state: str) -> None:
     old_state = runtime.state
@@ -17,6 +19,8 @@ async def transition_and_persist(db, saved_session, runtime, new_state: str) -> 
     try:
         await runtime.set_state(new_state, broadcast=False)
         saved_session.state = runtime.state
+        if runtime.checkpoint is not None:
+            persist_checkpoint(db, runtime, commit=False)
         db.commit()
     except Exception:
         db.rollback()
