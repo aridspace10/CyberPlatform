@@ -1,6 +1,7 @@
 """MiniGames command packs and selectable modes."""
 
 from .cat import CatPack
+from .cd import CdPack
 from .echo import EchoPack
 from .grep import GrepPack
 from .head import HeadPack
@@ -11,6 +12,7 @@ from .touch import TouchPack
 from .wc import WcPack
 
 PACK_TYPES = {
+    "cd": CdPack,
     "ls": LsPack,
     "cat": CatPack,
     "echo": EchoPack,

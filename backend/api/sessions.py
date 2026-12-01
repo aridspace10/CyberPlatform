@@ -13,6 +13,7 @@ from game.GameManager import QUESTION_MODES, GameManager
 from jose import JWTError
 from network.SessionManger import session_manager
 from pydantic import BaseModel, ConfigDict, Field
+from services.game_persistence import attach_checkpoint, persist_checkpoint
 from services.game_state import transition_and_persist
 from services.session_logging import SessionLogger
 from services.session_service import (
@@ -20,7 +21,6 @@ from services.session_service import (
     get_scenario_byname,
     get_session,
     restore_game_state,
-    update_session_shell,
 )
 from services.user_service import get_user_by_id, is_friend
 from sqlalchemy.orm import Session
@@ -246,7 +246,9 @@ async def session_create(
                 shell=runtime_session.game_manager.get_shell(),
             )
         )
+        persist_checkpoint(db, runtime_session, commit=False)
         db.commit()
+        attach_checkpoint(runtime_session, db)
     except Exception:
         db.rollback()
         if runtime_session is not None:
@@ -521,6 +523,8 @@ async def get_sandbox(
                     detail="Sandbox is unavailable: saved configuration is invalid",
                 )
         session.is_sandbox = True
+        if session.checkpoint is None:
+            attach_checkpoint(session, db)
         return {"session_id": tut.id}
 
 
@@ -579,7 +583,7 @@ async def save_session_state(
         None,
     )
     if player is not None:
-        update_session_shell(db, int(session_id), user_id, player.serialize())
+        persist_checkpoint(db, ses)
     return {"status": "saved"}
 
 
