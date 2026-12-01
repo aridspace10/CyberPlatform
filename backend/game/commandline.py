@@ -679,7 +679,21 @@ class CommandLine:
                 inode_ids = (sys.fs.current.inode.id,)
             if command == "pwd":
                 inode_ids = (sys.fs.current.inode.id,)
+        previous_directory = sys.fs.current if command == "cd" else None
         result = handler(ctx)
+        if (
+            command == "cd"
+            and result.status == 0
+            and sys.fs.current is not previous_directory
+        ):
+            sys.shell.command_runs.append(
+                CommandRun(
+                    command,
+                    observed_args,
+                    (sys.fs.current.inode.id,),
+                    tuple(result.stdout),
+                )
+            )
         if command == "echo" and result.status == 0:
             inode_ids = ()
         if command == "touch" and result.status == 0:
