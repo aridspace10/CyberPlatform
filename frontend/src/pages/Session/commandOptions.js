@@ -1,4 +1,7 @@
 export const COMMANDS = {
+    pwd: { description: "Print the current directory after navigating to it", groups: [{ name: "Navigation", options: [
+        ["Current Path", "Move to a target folder, then print its exact path."],
+    ] }] },
     cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
         ["Relative Path", "Reach a folder from its parent using a relative path."],
     ] }] },
