@@ -1,4 +1,7 @@
 export const COMMANDS = {
+    cd: { description: "Navigate between folders", groups: [{ name: "Navigation", options: [
+        ["Relative Path", "Reach a folder from its parent using a relative path."],
+    ] }] },
     touch: { description: "Create files or update their timestamps", groups: [{ name: "Files", options: [
         ["Update Modified Time", "Set a file's modification time without changing its access time."],
     ] }] },
