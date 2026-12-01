@@ -67,7 +67,7 @@ def test_account_profile_is_private_and_excludes_password():
             "username": "Bob",
             "email": "bob@example.com",
         }
-        assert client.get("/users/me", headers=auth(999)).status_code == 404
+        assert client.get("/users/me", headers=auth(999)).status_code == 401
         assert client.get("/users/search?query=bo", headers=auth(1)).json() == [
             {"id": 2, "username": "Bob"}
         ]
