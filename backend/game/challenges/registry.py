@@ -7,6 +7,7 @@ from .grep import GrepPack
 from .head import HeadPack
 from .ls import LsPack
 from .mkdir import MkdirPack
+from .pwd import PwdPack
 from .sed import SedPack
 from .tail import TailPack
 from .touch import TouchPack
@@ -15,6 +16,7 @@ from .wc import WcPack
 PACK_TYPES = {
     "cd": CdPack,
     "ls": LsPack,
+    "pwd": PwdPack,
     "cat": CatPack,
     "echo": EchoPack,
     "wc": WcPack,

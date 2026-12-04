@@ -666,7 +666,7 @@ class CommandLine:
 
         observed_args = tuple(ctx.args)
         inode_ids = ()
-        if command in {"ls", "cat", "wc", "head", "mkdir", "tail"}:
+        if command in {"ls", "cat", "wc", "head", "mkdir", "pwd", "tail"}:
             paths = [
                 arg for arg in observed_args
                 if arg != "--" and not arg.startswith("-")
@@ -676,6 +676,8 @@ class CommandLine:
                 node.inode.id for node in nodes if isinstance(node, FileNode)
             )
             if command == "ls" and not paths:
+                inode_ids = (sys.fs.current.inode.id,)
+            if command == "pwd":
                 inode_ids = (sys.fs.current.inode.id,)
         previous_directory = sys.fs.current if command == "cd" else None
         result = handler(ctx)
@@ -708,7 +710,7 @@ class CommandLine:
             inode_ids = tuple(
                 node.inode.id for node in nodes if isinstance(node, FileNode)
             )
-        if command in {"cat", "echo", "head", "ls", "mkdir", "tail", "touch", "wc"} and result.status == 0:
+        if command in {"cat", "echo", "head", "ls", "mkdir", "pwd", "tail", "touch", "wc"} and result.status == 0:
             sys.shell.command_runs.append(
                 CommandRun(command, observed_args, inode_ids, tuple(result.stdout))
             )
