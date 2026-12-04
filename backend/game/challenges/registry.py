@@ -6,6 +6,7 @@ from .echo import EchoPack
 from .grep import GrepPack
 from .head import HeadPack
 from .ls import LsPack
+from .pwd import PwdPack
 from .rm import RmPack
 from .sed import SedPack
 from .tail import TailPack
@@ -15,6 +16,7 @@ from .wc import WcPack
 PACK_TYPES = {
     "cd": CdPack,
     "ls": LsPack,
+    "pwd": PwdPack,
     "cat": CatPack,
     "echo": EchoPack,
     "wc": WcPack,
