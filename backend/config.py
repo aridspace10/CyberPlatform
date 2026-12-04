@@ -20,6 +20,9 @@ class Settings:
     jwt_secret: str | None
     database_path: Path
     log_dir: Path
+    runtime_lock_file: Path | None
+    web_concurrency: int | None
+    uvicorn_workers: int | None
     smtp_host: str
     smtp_port: int
     smtp_security: str
@@ -34,6 +37,19 @@ def _absolute_path(raw: str, name: str) -> Path:
     if not path.is_absolute():
         raise ValueError(f"{name} must be an absolute path")
     return path.resolve()
+
+
+def _single_worker_count(values: Mapping[str, str], name: str) -> int | None:
+    raw = values.get(name)
+    if raw is None:
+        return None
+    try:
+        count = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be set to 1") from exc
+    if count != 1:
+        raise ValueError(f"{name} must be set to 1")
+    return count
 
 
 def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
@@ -73,6 +89,14 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         if log_raw
         else BACKEND_DIR / "logs" / "sessions"
     )
+    lock_raw = values.get("CYBERPLATFORM_RUNTIME_LOCK_FILE", "").strip()
+    runtime_lock_file = (
+        _absolute_path(lock_raw, "CYBERPLATFORM_RUNTIME_LOCK_FILE")
+        if lock_raw
+        else None
+    )
+    web_concurrency = _single_worker_count(values, "WEB_CONCURRENCY")
+    uvicorn_workers = _single_worker_count(values, "UVICORN_WORKERS")
 
     if environment in {"staging", "production"} and (
         not jwt_secret or len(jwt_secret) < 32
@@ -98,6 +122,11 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
             raise ValueError(
                 "Production requires CYBERPLATFORM_LOG_DIR outside the source checkout"
             )
+        if runtime_lock_file and runtime_lock_file.is_relative_to(SOURCE_DIR):
+            raise ValueError(
+                "Production requires CYBERPLATFORM_RUNTIME_LOCK_FILE "
+                "outside the source checkout"
+            )
 
     smtp_security = (
         values.get("CYBERPLATFORM_SMTP_SECURITY", "starttls").strip().lower()
@@ -120,6 +149,9 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         jwt_secret=jwt_secret,
         database_path=database_path,
         log_dir=log_dir,
+        runtime_lock_file=runtime_lock_file,
+        web_concurrency=web_concurrency,
+        uvicorn_workers=uvicorn_workers,
         smtp_host=values.get("CYBERPLATFORM_SMTP_HOST", "").strip(),
         smtp_port=smtp_port,
         smtp_security=smtp_security,
