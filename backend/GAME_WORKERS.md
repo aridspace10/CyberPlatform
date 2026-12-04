@@ -14,7 +14,7 @@ set. A process crash releases the lock automatically; the small lock file can
 remain on disk.
 
 When configuring a different datastore, set `CYBERPLATFORM_RUNTIME_LOCK_FILE`
-to a stable path on storage shared by all processes on that host. A local file
-lock does not coordinate separate hosts or containers with separate filesystems.
+to an absolute, stable path on storage shared by all processes on that host. A
+local file lock does not coordinate separate hosts or containers with separate filesystems.
 The deployment must therefore run one instance until shared game coordination
 is implemented. Scale the frontend independently if needed.

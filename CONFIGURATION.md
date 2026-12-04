@@ -19,6 +19,9 @@ production deployments.
 | `CYBERPLATFORM_JWT_SECRET` | Random secret for this process | At least 32 characters, required in staging and production. Use the same secret on all workers. Store and rotate it through the secret manager; rotation signs out existing users. |
 | `CYBERPLATFORM_DATABASE_PATH` | `backend/app.db` | Absolute SQLite file path on persistent storage, required outside the checkout in production. Provision its parent directory. |
 | `CYBERPLATFORM_LOG_DIR` | `backend/logs/sessions` | Absolute directory for terminal logs, required outside the checkout in production. Protect it as user data and back it up or set retention. |
+| `CYBERPLATFORM_RUNTIME_LOCK_FILE` | Next to the SQLite database | Optional absolute lock-file path on storage shared by backend processes on one host. |
+| `WEB_CONCURRENCY` | Unset | If your process manager sets it, it must be `1`. |
+| `UVICORN_WORKERS` | Unset | If set, it must be `1`. |
 | `CYBERPLATFORM_SMTP_HOST` | Unset | Optional SMTP host for contact reports. |
 | `CYBERPLATFORM_SMTP_PORT` | `587` for STARTTLS, `465` for SSL | Optional integer port from 1 to 65535. |
 | `CYBERPLATFORM_SMTP_SECURITY` | `starttls` | `starttls` or `ssl`. |
@@ -40,6 +43,10 @@ short signing secrets, and missing or local CORS origins. SMTP can remain
 unconfigured; the contact endpoint then returns a temporary-unavailable error.
 The frontend validates its public settings when it starts in the browser.
 
-This ticket only configures the database location. Schema migration and storage
-checks are handled by CYB-102 and CYB-116; secret provisioning and rotation are
-tracked in CYB-46. The deployment workflow is tracked in CYB-115 and CYB-117.
+Session and game rules are stored with each scenario or session. Sandbox display
+preferences are stored per user in browser storage. These values are separate
+from the process-wide environment settings listed here.
+
+Database schema migration and storage checks are handled by CYB-102 and CYB-116;
+secret provisioning and rotation are tracked in CYB-46. The deployment workflow
+is tracked in CYB-115 and CYB-117.
