@@ -6,6 +6,7 @@ from .echo import EchoPack
 from .grep import GrepPack
 from .head import HeadPack
 from .ls import LsPack
+from .mkdir import MkdirPack
 from .pwd import PwdPack
 from .sed import SedPack
 from .tail import TailPack
@@ -22,6 +23,7 @@ PACK_TYPES = {
     "grep": GrepPack,
     "head": HeadPack,
     "sed": SedPack,
+    "mkdir": MkdirPack,
     "tail": TailPack,
     "touch": TouchPack,
 }
