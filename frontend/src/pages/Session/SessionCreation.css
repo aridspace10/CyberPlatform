@@ -43,6 +43,7 @@
 .rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 20px; }
 .rules-grid > div { min-width: 0; }
 .rules-grid .number-selector { width: 100%; }
+.difficulty-choice { margin: 24px 0 0; }
 .pipes-choice { display: flex; align-items: flex-start; gap: 10px; margin-top: 28px; cursor: pointer; }
 .pipes-choice input { width: 18px; height: 18px; accent-color: #c8f04a; }
 .pipes-choice strong, .pipes-choice small { display: block; }

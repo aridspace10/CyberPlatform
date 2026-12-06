@@ -83,6 +83,29 @@ test("command selection, per-command modes, and pool summary stay in sync", asyn
     } finally { await ui.unmount(); }
 });
 
+test("difficulty defaults to Easy and the host can submit Hard", async () => {
+    let payload;
+    const ui = await renderForm(async (_url, options) => {
+        payload = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ session_id: 42 }) };
+    });
+    try {
+        const select = ui.container.querySelector("#session-difficulty");
+        assert.equal(select.value, "Easy");
+        assert.deepEqual([...select.options].map(option => option.value), ["Easy", "Medium", "Hard"]);
+        assert.match(ui.container.textContent, /Every question names the command/);
+        await act(async () => {
+            select.value = "Hard";
+            select.dispatchEvent(new window.Event("change", { bubbles: true }));
+        });
+        assert.match(ui.container.textContent, /Questions describe the task without command names/);
+        assert.match(ui.container.querySelector(".session-summary").textContent, /DifficultyHard/);
+        await ui.setInput("#session-name", "Hard practice");
+        await ui.click(ui.button("Create session"));
+        assert.equal(payload.config.options.difficulty, "Hard");
+    } finally { await ui.unmount(); }
+});
+
 test("rm recursive mode is sent in session creation", async () => {
     let payload;
     const ui = await renderForm(async (_url, options) => {
