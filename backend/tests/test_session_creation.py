@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from datetime import datetime
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ from db.modals import (
 from db.session import get_db
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from game.GameManager import GameManager
+from game.GameManager import QUESTION_MODES, GameManager
 from jose import jwt
 from network.SessionManger import GameSession as RuntimeGameSession
 from network.SessionManger import Player, session_manager
@@ -171,7 +172,10 @@ def test_create_session_hands_complete_config_to_game_manager():
         runtime = session_manager.get_session(str(result["session_id"]))
         assert runtime != "404"
         assert runtime.state == "waiting"
-        assert runtime.game_manager.init_config == creation_payload("Versus")["config"]
+        expected_config = creation_payload("Versus")["config"]
+        expected_config["options"]["difficulty"] = "Easy"
+        assert runtime.game_manager.init_config == expected_config
+        assert runtime.game_manager.difficulty == "Easy"
         assert runtime.game_manager.commands == ["grep"]
         assert runtime.game_manager.allow_pipes is True
         assert runtime.game_manager.num_rounds == 8
@@ -184,7 +188,7 @@ def test_create_session_hands_complete_config_to_game_manager():
         db = testing_session()
         scenario = db.query(ScenarioToSession).one()
         shell = db.query(SessionShell).one()
-        assert scenario.config == creation_payload("Versus")["config"]
+        assert scenario.config == expected_config
         assert shell.shell["cmds"] == ["grep"]
         db.close()
 
@@ -674,6 +678,128 @@ def test_round_planner_rotates_commands_and_replays_seeded_sessions():
                for question in round_questions)
 
 
+@pytest.mark.parametrize("difficulty", ["easy", "Impossible", "", None, 3])
+def test_session_rejects_invalid_difficulty(difficulty):
+    client, testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["options"]["difficulty"] = difficulty
+    with client:
+        response = client.post("/api/session_create", json=payload)
+    assert response.status_code == 422
+    with testing_session() as db:
+        assert db.query(GameSession).count() == 0
+
+
+@pytest.mark.parametrize(
+    "difficulty,expected_hints",
+    [
+        ("Easy", 5),
+        ("Medium", 3),
+        ("Hard", 0),
+    ],
+)
+def test_difficulty_controls_question_hints(difficulty, expected_hints):
+    config = creation_payload("SinglePlayer")["config"]
+    config["commands"] = {
+        command: {"selected": True, "options": []}
+        for command in ("grep", "sed", "ls", "cat", "wc")
+    }
+    config["options"].update(difficulty=difficulty, questionCount=5, seed=82)
+
+    manager = GameManager()
+    manager.set_config(config)
+    manager.start_round(["42"])
+    questions = manager.get_game_data(player_id="42")["questions"]
+    assert len(questions) == 5
+    assert sum("command" in question for question in questions) == expected_hints
+    assert all(
+        ("command" in question) == ("mode" in question) for question in questions
+    )
+    assert sum("example" in question for question in questions) == (
+        5 if difficulty == "Easy" else 0
+    )
+    for question in questions:
+        challenge = manager._challenge_engine.challenges[question["id"]]
+        if "command" not in question:
+            assert not re.search(rf"\b{challenge.command}\b", question["prompt"], re.I)
+            assert set(question) == {"id", "prompt", "status"}
+        else:
+            assert challenge.command in question["prompt"]
+
+
+def test_medium_hint_selection_replays_seed_across_rounds():
+    config = creation_payload("SinglePlayer")["config"]
+    config["options"].update(difficulty="Medium", questionCount=6, rounds=3, seed=82)
+
+    def play():
+        manager = GameManager()
+        manager.set_config(config)
+        rounds = []
+        for _ in range(3):
+            manager.start_round(["42"])
+            rounds.append(manager.questions)
+        return rounds
+
+    first = play()
+    assert first == play()
+    assert all(
+        sum("command" in question for question in round_) == 3 for round_ in first
+    )
+
+
+def test_medium_single_question_may_show_or_hide_the_command():
+    config = creation_payload("SinglePlayer")["config"]
+    config["options"].update(difficulty="Medium", questionCount=1)
+    outcomes = set()
+    for seed in range(12):
+        config["options"]["seed"] = seed
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        outcomes.add("command" in manager.questions[0])
+    assert outcomes == {False, True}
+
+
+@pytest.mark.parametrize("command", QUESTION_MODES)
+def test_every_command_mode_has_a_command_neutral_task_prompt(command):
+    for option in [None, *QUESTION_MODES[command]]:
+        config = {
+            "name": "Hard round",
+            "gameType": "MiniGames",
+            "commands": {
+                command: {"selected": True, "options": [option] if option else []}
+            },
+            "options": {
+                "rounds": 1,
+                "questionCount": 1,
+                "difficulty": "Hard",
+                "seed": 82,
+            },
+        }
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        question = manager.questions[0]
+        assert set(question) == {"id", "prompt"}, (command, option, question)
+        assert not re.search(rf"\b{command}\b", question["prompt"], re.I), (
+            command,
+            option,
+            question["prompt"],
+        )
+        if command == "grep" and option == "Explicit Pattern":
+            assert "-e" not in question["prompt"]
+        if command == "sed" and option == "Replace All":
+            assert question["prompt"].startswith("Replace every matching occurrence")
+        config["options"]["difficulty"] = "Easy"
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        easy = manager.questions[0]
+        assert easy["command"] == command
+        assert command in easy["prompt"]
+        assert easy["example"]
+
+
 def test_session_allows_fewer_questions_than_selected_commands():
     client, _testing_session = make_client()
     payload = creation_payload("SinglePlayer")
@@ -740,6 +866,51 @@ def test_new_commands_generate_a_mixed_round_and_score_over_websocket():
             assert output["status"] == 0
             update = websocket.receive_json()
             assert update["gameData"]["progress"] == {"completed": 1, "total": 5}
+
+        client.portal.call(session_manager.remove_session, session_id)
+
+
+def test_hard_difficulty_survives_reopen_and_scores_the_same_goal():
+    client, testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["commands"] = {
+        "echo": {"selected": True, "options": ["Phrase"]},
+    }
+    payload["config"]["options"].update(
+        difficulty="Hard", questionCount=1, rounds=1, seed=82
+    )
+
+    with client:
+        response = client.post("/api/session_create", json=payload)
+        assert response.status_code == 201
+        session_id = str(response.json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        question = runtime.game_manager.questions[0]
+        assert set(question) == {"id", "prompt"}
+        solution = runtime.game_manager._challenge_engine.challenges[
+            question["id"]
+        ].goal.solution
+        with testing_session() as db:
+            assert (
+                db.query(ScenarioToSession).one().config["options"]["difficulty"]
+                == "Hard"
+            )
+        client.portal.call(session_manager.remove_session, session_id)
+
+        with client.websocket_connect(f"/ws/{session_id}") as websocket:
+            websocket.send_json(
+                {
+                    "token": create_access_token({"sub": 42, "username": "creator"}),
+                }
+            )
+            websocket.receive_json()
+            lobby = websocket.receive_json()
+            assert lobby["gameData"]["questions"][0] == {**question, "status": "active"}
+            websocket.send_json({"type": "command", "input": solution})
+            output = websocket.receive_json()
+            assert output["status"] == 0
+            update = websocket.receive_json()
+            assert update["gameData"]["progress"] == {"completed": 1, "total": 1}
 
         client.portal.call(session_manager.remove_session, session_id)
 

@@ -65,6 +65,7 @@ class CommandSelection(BaseModel):
 class GameOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    difficulty: Literal["Easy", "Medium", "Hard"] = "Easy"
     allowPipes: bool = False
     rounds: int = Field(default=5, ge=1, le=20)
     questionCount: int = Field(default=10, ge=1, le=50)
@@ -185,7 +186,9 @@ async def session_create(
     if scenario.name != "MiniGames":
         raise HTTPException(
             status_code=422,
-            detail="Only MiniGames sessions can be created here; use Sandbox for Tutorial",
+            detail=(
+                "Only MiniGames sessions can be created here; use Sandbox for Tutorial"
+            ),
         )
     selected_commands = {
         name for name, selection in config.commands.items() if selection.selected
@@ -451,7 +454,8 @@ async def get_sandbox(
         scenario = get_scenario_byname(db, "Tutorial")
         if scenario is None:
             raise HTTPException(
-                status_code=503, detail="Sandbox is unavailable: Tutorial configuration is missing"
+                status_code=503,
+                detail="Sandbox is unavailable: Tutorial configuration is missing",
             )
         try:
             config = scenario.config
@@ -469,7 +473,8 @@ async def get_sandbox(
         except (ValueError, TypeError, AttributeError, KeyError):
             logger.exception("Invalid Tutorial configuration")
             raise HTTPException(
-                status_code=503, detail="Sandbox is unavailable: Tutorial configuration is invalid"
+                status_code=503,
+                detail="Sandbox is unavailable: Tutorial configuration is invalid",
             ) from None
 
         session_id = None

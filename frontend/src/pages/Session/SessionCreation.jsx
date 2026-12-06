@@ -18,6 +18,7 @@ export default function SessionCreation() {
     const [commandStates, setCommandStates] = useState({ grep: { selected: true, options: [] } });
     const [rounds, setRounds] = useState(1);
     const [questionCount, setQuestionCount] = useState(10);
+    const [difficulty, setDifficulty] = useState("Easy");
     const [timeLimitMinutes, setTimeLimitMinutes] = useState(5);
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
@@ -104,7 +105,7 @@ export default function SessionCreation() {
             visibility: playType === "SinglePlayer" ? "private" : visibility,
             gameType: "MiniGames",
             commands: commandStates,
-            options: { allowPipes, rounds, questionCount, timeLimitSeconds: timeLimitMinutes * 60 },
+            options: { allowPipes, rounds, questionCount, difficulty, timeLimitSeconds: timeLimitMinutes * 60 },
         };
         setSubmitting(true);
         setErrors({});
@@ -162,6 +163,15 @@ export default function SessionCreation() {
                         <div><NumberSelector id="session-questions" label="Questions per round" value={questionCount} onChange={value => { setQuestionCount(value); clearError("questionCount"); }} min={1} max={50} invalid={!!errors.questionCount} describedBy={errors.questionCount ? "questions-help questions-error" : "questions-help"} /><p id="questions-help" className="session-field-help">Each round draws this many questions from your selected commands and modes.</p>{errors.questionCount && <p id="questions-error" className="session-create-error" role="alert">{errors.questionCount}</p>}</div>
                         {playType === "Versus" && <div><NumberSelector id="session-time" label="Minutes per round" value={timeLimitMinutes} onChange={value => { setTimeLimitMinutes(value); clearError("timeLimit"); }} min={1} max={60} invalid={!!errors.timeLimit} describedBy={errors.timeLimit ? "time-error" : undefined} /><p className="session-field-help">Timer applies to Versus rounds.</p>{errors.timeLimit && <p id="time-error" className="session-create-error" role="alert">{errors.timeLimit}</p>}</div>}
                     </div>
+                    <div className="session-field difficulty-choice">
+                        <label htmlFor="session-difficulty">Question difficulty</label>
+                        <select id="session-difficulty" value={difficulty} onChange={event => setDifficulty(event.target.value)}>
+                            <option value="Easy">Easy</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Hard">Hard</option>
+                        </select>
+                        <p className="session-field-help">{difficulty === "Easy" ? "Every question names the command and shows a syntax example." : difficulty === "Medium" ? "About half the questions name the command. Syntax examples are hidden." : "Questions describe the task without command names or syntax examples."}</p>
+                    </div>
                     <label className="pipes-choice"><input type="checkbox" checked={allowPipes} onChange={event => setAllowPipes(event.target.checked)} /><span><strong>Allow pipes</strong><small>Let players chain commands with |.</small></span></label>
                 </section>
 
@@ -184,6 +194,7 @@ export default function SessionCreation() {
                 <dl>
                     <div><dt>Session</dt><dd>{name.trim() || "Unnamed"} · {playType === "Versus" ? `Versus · ${visibility.replace("_", " ")}` : "Single player · private"}</dd></div>
                     <div><dt>Rounds</dt><dd>{rounds} × {questionCount} questions{playType === "Versus" ? ` · ${timeLimitMinutes} minutes each` : " · no timer"}</dd></div>
+                    <div><dt>Difficulty</dt><dd>{difficulty}</dd></div>
                     <div><dt>Commands</dt><dd>{selectedCommands.length ? selectedCommands.map(command => `${command.toUpperCase()} (${getState(command).options.length || "basic"}${getState(command).options.length ? " modes" : ""})`).join(", ") : "Choose at least one"}</dd></div>
                     <div><dt>Pipes</dt><dd>{allowPipes ? "Allowed" : "Off"}</dd></div>
                 </dl>

@@ -19,10 +19,17 @@ from .challenges.touch import TouchGoal
 from .ShellState import CommandRun, GrepMatch, SedChange, ShellState
 
 DEFAULT_QUESTION_COUNT = 10
+DIFFICULTIES = frozenset({"Easy", "Medium", "Hard"})
 GOAL_TYPES = {
     goal.__name__: goal
     for goal in (
-        OutputGoal, FileContentGoal, GrepGoal, SedGoal, HeadGoal, TailGoal, TouchGoal
+        OutputGoal,
+        FileContentGoal,
+        GrepGoal,
+        SedGoal,
+        HeadGoal,
+        TailGoal,
+        TouchGoal,
     )
 }
 
@@ -69,6 +76,7 @@ class GameManager:
         self.allow_pipes = False
         self.num_rounds = 0
         self.question_count = DEFAULT_QUESTION_COUNT
+        self.difficulty = "Easy"
         self.time_limit_seconds = 300
         self.shell = ShellState()
         self.questions: list[dict] = []
@@ -102,6 +110,9 @@ class GameManager:
         self.question_count = int(
             self.options.get("questionCount", DEFAULT_QUESTION_COUNT)
         )
+        self.difficulty = self.options.get("difficulty", "Easy")
+        if self.difficulty not in DIFFICULTIES:
+            raise ValueError("Unsupported MiniGames difficulty")
         self.time_limit_seconds = int(self.options.get("timeLimitSeconds", 300))
         configured_seed = self.options.get("seed")
         self.seed = (
@@ -170,9 +181,7 @@ class GameManager:
         self.finish_reason = state.get("finish_reason")
         self.questions = list(state["questions"])
         self._answers = _decode(state["answers"])
-        self._completed = {
-            pid: set(ids) for pid, ids in state["completed"].items()
-        }
+        self._completed = {pid: set(ids) for pid, ids in state["completed"].items()}
         self._scores = {pid: int(score) for pid, score in state["scores"].items()}
         shell = state["shell"]
         self.shell = ShellState()
@@ -230,11 +239,24 @@ class GameManager:
             self._challenge_engine.packs,
             rng,
         )
+        hint_rng = random.Random(f"{self.seed}:{self.round_number}:hints")
+        hint_count = (len(plan) + 1) // 2 if len(plan) > 1 else hint_rng.randrange(2)
+        hinted_indexes = (
+            set(hint_rng.sample(range(len(plan)), hint_count))
+            if self.difficulty == "Medium"
+            else set()
+        )
         for index, item in enumerate(plan, start=1):
             challenge = self._challenge_engine.create(
                 index, item.command, item.mode, item.variant
             )
-            self.questions.append(challenge.public_data())
+            self.questions.append(
+                challenge.public_data(
+                    show_command=self.difficulty == "Easy"
+                    or index - 1 in hinted_indexes,
+                    show_example=self.difficulty == "Easy",
+                )
+            )
 
         self.deadline = (
             time.time() + self.time_limit_seconds
