@@ -13,6 +13,7 @@ from jose import JWTError
 from network.SessionManger import Player, SessionAlreadyConnected, session_manager
 from services.game_persistence import attach_checkpoint, persist_checkpoint
 from services.game_state import transition_and_persist
+from services.public_launch import public_sandbox_only
 from services.session_service import (
     get_session,
     get_session_shell,
@@ -149,6 +150,14 @@ async def websocket_endpoint(
     except ValueError:
         database_id = None
     database_session = get_session(db, database_id) if database_id is not None else None
+
+    if public_sandbox_only() and (
+        database_session is None
+        or database_session.creatorID != int(user_id)
+        or not is_sandbox_session(db, database_session.id)
+    ):
+        await websocket.close(code=4404)
+        return
     if database_id is not None and database_session is None:
         await websocket.close(code=4404)
         return
@@ -354,6 +363,12 @@ async def websocket_endpoint(
                 continue
 
             msg_type = data.get("type")
+            if public_sandbox_only() and msg_type in {"chat", "start_game", "reset_sandbox"}:
+                await session.send_to(
+                    websocket,
+                    {"type": "system", "message": "This feature is unavailable"},
+                )
+                continue
             if msg_type == "chat":
                 await session.broadcast(
                     {
