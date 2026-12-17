@@ -1,4 +1,7 @@
 export const COMMANDS = {
+    mkdir: { description: "Create directories", groups: [{ name: "Directories", options: [
+        ["Create Parents", "Create missing parent directories along the path."],
+    ] }] },
     rm: { description: "Remove disposable files or folders", groups: [{ name: "Deletion", options: [
         ["Remove Tree", "Remove a folder and its contents recursively."],
     ] }] },
