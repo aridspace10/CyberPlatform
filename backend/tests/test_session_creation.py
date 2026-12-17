@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from dataclasses import replace
 from datetime import datetime
@@ -23,10 +24,20 @@ from db.modals import (
 from db.session import get_db
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from game.GameManager import GameManager
+from game.GameManager import QUESTION_MODES, GameManager
 from jose import jwt
-from network.SessionManger import GameSession as RuntimeGameSession
-from network.SessionManger import Player, session_manager
+from network.SessionManger import (
+    CONNECTED_MAX_AGE,
+    FINISHED_SECONDS,
+    RUNNING_IDLE_SECONDS,
+    SANDBOX_IDLE_SECONDS,
+    WAITING_IDLE_SECONDS,
+    Player,
+    session_manager,
+)
+from network.SessionManger import (
+    GameSession as RuntimeGameSession,
+)
 from network.WebsocketServer import router as websocket_router
 from routers.users import get_db as get_users_db
 from routers.users import router as users_router
@@ -184,6 +195,128 @@ def test_session_creation_rate_limit_recovers_in_next_window(monkeypatch):
             client.portal.call(session_manager.remove_session, session_id)
 
 
+def test_repeated_finish_and_host_exit_evict_runtimes_and_hide_active_sessions():
+    client, testing_session = make_client()
+    with client:
+        for _ in range(3):
+            response = client.post(
+                "/api/session_create", json=creation_payload("SinglePlayer")
+            )
+            assert response.status_code == 201
+            session_id = str(response.json()["session_id"])
+            runtime = session_manager.get_session(session_id)
+            task = runtime.scheduler_task
+            runtime.game_manager.deadline = 0
+            runtime.game_manager.num_rounds = 1
+            client.portal.call(runtime.finish_round_if_ready)
+            assert runtime.state == "finished"
+            assert session_id not in {
+                item["id"] for item in client.get("/api/sessions").json()["sessions"]
+            }
+            db = testing_session()
+            assert db.get(GameSession, int(session_id)).state == "finished"
+            db.close()
+            closed = client.post(f"/api/sessions/{session_id}/close")
+            assert closed.status_code == 200
+            assert closed.json()["state"] == "finished"
+            assert session_manager.get_session(session_id) == "404"
+            assert task.done()
+        assert client.get("/api/sessions").json() == {"sessions": []}
+
+
+def test_abandoned_session_expires_and_keeps_saved_shell():
+    client, testing_session = make_client()
+    with client:
+        response = client.post("/api/session_create", json=creation_payload("Versus"))
+        session_id = str(response.json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        task = runtime.scheduler_task
+        player = Player(None, "creator", "42")
+        player.shell.vars["kept_after_expiry"] = "yes"
+        runtime.players["creator"] = player
+        assert not runtime.expired(runtime.idle_since + WAITING_IDLE_SECONDS - 1)
+        assert runtime.expired(runtime.idle_since + WAITING_IDLE_SECONDS + 1)
+        runtime.idle_since -= WAITING_IDLE_SECONDS
+        assert client.portal.call(session_manager.expire_session, session_id)
+        assert session_manager.get_session(session_id) == "404"
+        assert task.done()
+        assert client.get("/api/sessions").json() == {"sessions": []}
+        db = testing_session()
+        assert db.get(GameSession, int(session_id)).state == "closed"
+        saved_shell = db.get(SessionShell, (int(session_id), 42)).shell
+        assert saved_shell["vars"]["kept_after_expiry"] == "yes"
+        db.close()
+        with client.websocket_connect(f"/ws/{session_id}") as ws:
+            token = authorization(42, "creator")["Authorization"].split(" ", 1)[1]
+            ws.send_json({"token": token})
+            with pytest.raises(WebSocketDisconnect) as rejected:
+                ws.receive_json()
+            assert rejected.value.code == 4404
+
+
+def test_only_host_can_close_game_and_sandbox_cannot_be_closed():
+    client, _testing_session = make_client()
+    with client:
+        response = client.post("/api/session_create", json=creation_payload("Versus"))
+        session_id = str(response.json()["session_id"])
+        guest = client.post(
+            f"/api/sessions/{session_id}/close",
+            headers=authorization(43, "guest"),
+        )
+        assert guest.status_code == 403
+        assert session_manager.get_session(session_id) != "404"
+        client.portal.call(session_manager.remove_session, session_id)
+
+        sandbox_id = str(client.post("/api/sandbox/42").json()["session_id"])
+        assert client.post(f"/api/sessions/{sandbox_id}/close").status_code == 400
+        assert session_manager.get_session(sandbox_id) != "404"
+        client.portal.call(session_manager.remove_session, sandbox_id)
+
+
+def test_scheduler_reaps_idle_session_without_an_api_request():
+    client, testing_session = make_client()
+    with client:
+        session_id = str(client.post(
+            "/api/session_create", json=creation_payload("Versus")
+        ).json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        runtime.idle_since -= WAITING_IDLE_SECONDS
+
+        async def wait_for_reap():
+            for _ in range(40):
+                if session_manager.get_session(session_id) == "404":
+                    return
+                await asyncio.sleep(0.05)
+            raise AssertionError("Idle scheduler did not evict its session")
+
+        client.portal.call(wait_for_reap)
+        db = testing_session()
+        assert db.get(GameSession, int(session_id)).state == "closed"
+        db.close()
+
+
+def test_runtime_retention_depends_on_state_and_connection():
+    from network.SessionManger import GameSession
+
+    runtime = GameSession("retention")
+    now = 100.0
+    runtime.created_at = now
+    runtime.idle_since = now
+    runtime.state = "running"
+    assert not runtime.expired(now + RUNNING_IDLE_SECONDS - 1)
+    assert runtime.expired(now + RUNNING_IDLE_SECONDS)
+    runtime.is_sandbox = True
+    assert runtime.expired(now + SANDBOX_IDLE_SECONDS)
+    runtime.idle_since = None
+    runtime.connections[object()] = "connected"
+    assert not runtime.expired(now + CONNECTED_MAX_AGE - 1)
+    assert runtime.expired(now + CONNECTED_MAX_AGE)
+    runtime.state = "finished"
+    runtime.finished_at = now
+    assert not runtime.expired(now + FINISHED_SECONDS - 1)
+    assert runtime.expired(now + FINISHED_SECONDS)
+
+
 def test_websocket_closes_when_token_expires_without_running_later_commands():
     client, _testing_session = make_client()
     session_id = f"expiry-{uuid4().hex}"
@@ -252,7 +385,10 @@ def test_create_session_hands_complete_config_to_game_manager():
         runtime = session_manager.get_session(str(result["session_id"]))
         assert runtime != "404"
         assert runtime.state == "waiting"
-        assert runtime.game_manager.init_config == creation_payload("Versus")["config"]
+        expected_config = creation_payload("Versus")["config"]
+        expected_config["options"]["difficulty"] = "Easy"
+        assert runtime.game_manager.init_config == expected_config
+        assert runtime.game_manager.difficulty == "Easy"
         assert runtime.game_manager.commands == ["grep"]
         assert runtime.game_manager.allow_pipes is True
         assert runtime.game_manager.num_rounds == 8
@@ -265,7 +401,7 @@ def test_create_session_hands_complete_config_to_game_manager():
         db = testing_session()
         scenario = db.query(ScenarioToSession).one()
         shell = db.query(SessionShell).one()
-        assert scenario.config == creation_payload("Versus")["config"]
+        assert scenario.config == expected_config
         assert shell.shell["cmds"] == ["grep"]
         db.close()
 
@@ -558,6 +694,43 @@ def test_selected_sed_configuration_generates_sed_questions():
         )
 
 
+def test_selected_rm_configuration_generates_rm_questions():
+    client, _testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["commands"] = {
+        "rm": {"selected": True, "options": ["Remove Tree"]},
+    }
+    payload["config"]["options"]["questionCount"] = 1
+
+    with client:
+        response = client.post("/api/session_create", json=payload)
+        assert response.status_code == 201
+        session_id = str(response.json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        assert runtime.game_manager.questions[0]["command"] == "rm"
+        assert runtime.game_manager.questions[0]["mode"] == "recursive"
+        assert runtime.game_manager.get_shell()["cmds"] == ["rm"]
+        client.portal.call(session_manager.remove_session, session_id)
+
+
+def test_selected_pwd_configuration_generates_pwd_questions():
+    client, _testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["commands"] = {
+        "pwd": {"selected": True, "options": ["Current Path"]},
+    }
+    payload["config"]["options"]["questionCount"] = 1
+
+    with client:
+        response = client.post("/api/session_create", json=payload)
+        assert response.status_code == 201
+        session_id = str(response.json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        assert runtime.game_manager.questions[0]["command"] == "pwd"
+        assert runtime.game_manager.get_shell()["cmds"] == ["pwd"]
+        client.portal.call(session_manager.remove_session, session_id)
+
+
 def test_selected_cd_configuration_generates_cd_questions():
     client, _testing_session = make_client()
     payload = creation_payload("SinglePlayer")
@@ -718,6 +891,128 @@ def test_round_planner_rotates_commands_and_replays_seeded_sessions():
                for question in round_questions)
 
 
+@pytest.mark.parametrize("difficulty", ["easy", "Impossible", "", None, 3])
+def test_session_rejects_invalid_difficulty(difficulty):
+    client, testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["options"]["difficulty"] = difficulty
+    with client:
+        response = client.post("/api/session_create", json=payload)
+    assert response.status_code == 422
+    with testing_session() as db:
+        assert db.query(GameSession).count() == 0
+
+
+@pytest.mark.parametrize(
+    "difficulty,expected_hints",
+    [
+        ("Easy", 5),
+        ("Medium", 3),
+        ("Hard", 0),
+    ],
+)
+def test_difficulty_controls_question_hints(difficulty, expected_hints):
+    config = creation_payload("SinglePlayer")["config"]
+    config["commands"] = {
+        command: {"selected": True, "options": []}
+        for command in ("grep", "sed", "ls", "cat", "wc")
+    }
+    config["options"].update(difficulty=difficulty, questionCount=5, seed=82)
+
+    manager = GameManager()
+    manager.set_config(config)
+    manager.start_round(["42"])
+    questions = manager.get_game_data(player_id="42")["questions"]
+    assert len(questions) == 5
+    assert sum("command" in question for question in questions) == expected_hints
+    assert all(
+        ("command" in question) == ("mode" in question) for question in questions
+    )
+    assert sum("example" in question for question in questions) == (
+        5 if difficulty == "Easy" else 0
+    )
+    for question in questions:
+        challenge = manager._challenge_engine.challenges[question["id"]]
+        if "command" not in question:
+            assert not re.search(rf"\b{challenge.command}\b", question["prompt"], re.I)
+            assert set(question) == {"id", "prompt", "status"}
+        else:
+            assert challenge.command in question["prompt"]
+
+
+def test_medium_hint_selection_replays_seed_across_rounds():
+    config = creation_payload("SinglePlayer")["config"]
+    config["options"].update(difficulty="Medium", questionCount=6, rounds=3, seed=82)
+
+    def play():
+        manager = GameManager()
+        manager.set_config(config)
+        rounds = []
+        for _ in range(3):
+            manager.start_round(["42"])
+            rounds.append(manager.questions)
+        return rounds
+
+    first = play()
+    assert first == play()
+    assert all(
+        sum("command" in question for question in round_) == 3 for round_ in first
+    )
+
+
+def test_medium_single_question_may_show_or_hide_the_command():
+    config = creation_payload("SinglePlayer")["config"]
+    config["options"].update(difficulty="Medium", questionCount=1)
+    outcomes = set()
+    for seed in range(12):
+        config["options"]["seed"] = seed
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        outcomes.add("command" in manager.questions[0])
+    assert outcomes == {False, True}
+
+
+@pytest.mark.parametrize("command", QUESTION_MODES)
+def test_every_command_mode_has_a_command_neutral_task_prompt(command):
+    for option in [None, *QUESTION_MODES[command]]:
+        config = {
+            "name": "Hard round",
+            "gameType": "MiniGames",
+            "commands": {
+                command: {"selected": True, "options": [option] if option else []}
+            },
+            "options": {
+                "rounds": 1,
+                "questionCount": 1,
+                "difficulty": "Hard",
+                "seed": 82,
+            },
+        }
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        question = manager.questions[0]
+        assert set(question) == {"id", "prompt"}, (command, option, question)
+        assert not re.search(rf"\b{command}\b", question["prompt"], re.I), (
+            command,
+            option,
+            question["prompt"],
+        )
+        if command == "grep" and option == "Explicit Pattern":
+            assert "-e" not in question["prompt"]
+        if command == "sed" and option == "Replace All":
+            assert question["prompt"].startswith("Replace every matching occurrence")
+        config["options"]["difficulty"] = "Easy"
+        manager = GameManager()
+        manager.set_config(config)
+        manager.start_round(["42"])
+        easy = manager.questions[0]
+        assert easy["command"] == command
+        assert command in easy["prompt"]
+        assert easy["example"]
+
+
 def test_session_allows_fewer_questions_than_selected_commands():
     client, _testing_session = make_client()
     payload = creation_payload("SinglePlayer")
@@ -784,6 +1079,51 @@ def test_new_commands_generate_a_mixed_round_and_score_over_websocket():
             assert output["status"] == 0
             update = websocket.receive_json()
             assert update["gameData"]["progress"] == {"completed": 1, "total": 5}
+
+        client.portal.call(session_manager.remove_session, session_id)
+
+
+def test_hard_difficulty_survives_reopen_and_scores_the_same_goal():
+    client, testing_session = make_client()
+    payload = creation_payload("SinglePlayer")
+    payload["config"]["commands"] = {
+        "echo": {"selected": True, "options": ["Phrase"]},
+    }
+    payload["config"]["options"].update(
+        difficulty="Hard", questionCount=1, rounds=1, seed=82
+    )
+
+    with client:
+        response = client.post("/api/session_create", json=payload)
+        assert response.status_code == 201
+        session_id = str(response.json()["session_id"])
+        runtime = session_manager.get_session(session_id)
+        question = runtime.game_manager.questions[0]
+        assert set(question) == {"id", "prompt"}
+        solution = runtime.game_manager._challenge_engine.challenges[
+            question["id"]
+        ].goal.solution
+        with testing_session() as db:
+            assert (
+                db.query(ScenarioToSession).one().config["options"]["difficulty"]
+                == "Hard"
+            )
+        client.portal.call(session_manager.remove_session, session_id)
+
+        with client.websocket_connect(f"/ws/{session_id}") as websocket:
+            websocket.send_json(
+                {
+                    "token": create_access_token({"sub": 42, "username": "creator"}),
+                }
+            )
+            websocket.receive_json()
+            lobby = websocket.receive_json()
+            assert lobby["gameData"]["questions"][0] == {**question, "status": "active"}
+            websocket.send_json({"type": "command", "input": solution})
+            output = websocket.receive_json()
+            assert output["status"] == 0
+            update = websocket.receive_json()
+            assert update["gameData"]["progress"] == {"completed": 1, "total": 1}
 
         client.portal.call(session_manager.remove_session, session_id)
 
@@ -873,6 +1213,48 @@ def test_sandbox_is_marked_and_excluded_from_active_sessions():
         }
 
         client.portal.call(session_manager.remove_session, sandbox_id)
+
+
+def test_reopened_sandbox_restores_config_before_websocket_join():
+    client, testing_session = make_client()
+    config = {
+        "name": "Tutorial",
+        "gameType": "Tutorial",
+        "commands": {"echo": {"selected": True, "options": []}},
+        "options": {"allowPipes": True},
+    }
+    db = testing_session()
+    try:
+        db.get(Scenario, 8).config = config
+        db.commit()
+    finally:
+        db.close()
+
+    with client:
+        session_id = str(client.post("/api/sandbox/42").json()["session_id"])
+        client.portal.call(session_manager.remove_session, session_id)
+
+        reopened = client.post("/api/sandbox/42")
+        assert reopened.status_code == 200
+        assert str(reopened.json()["session_id"]) == session_id
+        runtime = session_manager.get_session(session_id)
+        assert runtime.is_sandbox is True
+        assert runtime.game_manager.game_type == "Tutorial"
+        assert runtime.game_manager.init_config == config
+        assert runtime.game_manager.commands == ["echo"]
+        assert runtime.game_manager.allow_pipes is True
+
+        with client.websocket_connect(f"/ws/{session_id}") as websocket:
+            websocket.send_json({
+                "token": create_access_token({"sub": 42, "username": "creator"}),
+            })
+            websocket.receive_json()  # join notice
+            websocket.receive_json()  # lobby state
+            websocket.send_json({"type": "command", "input": "echo restored"})
+            output = websocket.receive_json()
+            assert output["status"] == 0
+            assert output["stdout"] == ["restored"]
+        client.portal.call(session_manager.remove_session, session_id)
 
 
 def test_saved_sessions_remain_browsable_with_member_and_public_scope():
