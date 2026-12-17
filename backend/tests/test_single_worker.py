@@ -12,7 +12,7 @@ from services.single_worker import single_game_worker
 @pytest.mark.parametrize("value", ["2", "0", "many"])
 def test_startup_rejects_unsupported_worker_count(monkeypatch, value):
     monkeypatch.setenv("WEB_CONCURRENCY", value)
-    with pytest.raises(RuntimeError, match="WEB_CONCURRENCY"):
+    with pytest.raises(ValueError, match="WEB_CONCURRENCY"):
         with TestClient(app):
             pass
 

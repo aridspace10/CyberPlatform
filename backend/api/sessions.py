@@ -23,7 +23,7 @@ from services.session_service import (
     restore_game_state,
 )
 from services.user_service import get_user_by_id, is_friend
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
@@ -65,6 +65,7 @@ class CommandSelection(BaseModel):
 class GameOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    difficulty: Literal["Easy", "Medium", "Hard"] = "Easy"
     allowPipes: bool = False
     rounds: int = Field(default=5, ge=1, le=20)
     questionCount: int = Field(default=10, ge=1, le=50)
@@ -133,6 +134,8 @@ def list_sessions(
             continue
         runtime = session_manager.get_session(str(saved.id))
         state = runtime.state if runtime != "404" else saved.state
+        if state in ("finished", "closed"):
+            continue
         member_count = db.query(SessionShell).filter_by(SessionID=saved.id).count()
         member = (
             user_id is not None
@@ -185,7 +188,9 @@ async def session_create(
     if scenario.name != "MiniGames":
         raise HTTPException(
             status_code=422,
-            detail="Only MiniGames sessions can be created here; use Sandbox for Tutorial",
+            detail=(
+                "Only MiniGames sessions can be created here; use Sandbox for Tutorial"
+            ),
         )
     selected_commands = {
         name for name, selection in config.commands.items() if selection.selected
@@ -225,7 +230,8 @@ async def session_create(
         db.flush()
 
         runtime_session = session_manager.add_session(
-            str(database_session.id), config.name
+            str(database_session.id), config.name,
+            sessionmaker(bind=db.get_bind()),
         )
         runtime_session.state = initial_state
         runtime_session.game_manager.set_config(config_data)
@@ -398,7 +404,9 @@ def accept_session_request(
         raise HTTPException(status_code=409, detail="Session configuration unavailable")
     runtime = session_manager.get_session(str(session_id))
     if runtime == "404":
-        runtime = session_manager.add_session(str(session_id), session.name or "")
+        runtime = session_manager.add_session(
+            str(session_id), session.name or "", sessionmaker(bind=db.get_bind())
+        )
         runtime.state = session.state or "waiting"
         runtime.game_manager.set_config(scenario.config)
     db.add(
@@ -451,7 +459,8 @@ async def get_sandbox(
         scenario = get_scenario_byname(db, "Tutorial")
         if scenario is None:
             raise HTTPException(
-                status_code=503, detail="Sandbox is unavailable: Tutorial configuration is missing"
+                status_code=503,
+                detail="Sandbox is unavailable: Tutorial configuration is missing",
             )
         try:
             config = scenario.config
@@ -469,7 +478,8 @@ async def get_sandbox(
         except (ValueError, TypeError, AttributeError, KeyError):
             logger.exception("Invalid Tutorial configuration")
             raise HTTPException(
-                status_code=503, detail="Sandbox is unavailable: Tutorial configuration is invalid"
+                status_code=503,
+                detail="Sandbox is unavailable: Tutorial configuration is invalid",
             ) from None
 
         session_id = None
@@ -480,7 +490,9 @@ async def get_sandbox(
             db.add(database_session)
             db.flush()
             session_id = str(database_session.id)
-            session = session_manager.add_session(session_id, "Sandbox")
+            session = session_manager.add_session(
+                session_id, "Sandbox", sessionmaker(bind=db.get_bind())
+            )
             session.is_sandbox = True
             session.state = "running"
             session.game_manager = game_manager
@@ -506,19 +518,27 @@ async def get_sandbox(
             ) from None
         return {"session_id": database_session.id}
     else:
-        # Tutorial Exists in db, bring to session manger if needed (add please)
-        if session_manager.get_session(str(tut.id)) == "404":
-            session = session_manager.add_session(str(tut.id), "Sandbox")
-            session.state = tut.state or "running"
+        session_id = str(tut.id)
+        session = session_manager.get_session(session_id)
+        if session == "404":
+            session = session_manager.add_session(
+                session_id, "Sandbox", sessionmaker(bind=db.get_bind())
+            )
+            session.state = "running"
             session.is_sandbox = True
-            if not restore_game_state(db, session, tut.id):
-                await session_manager.remove_session(str(tut.id))
+            try:
+                restored = restore_game_state(db, session, tut.id)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                restored = False
+            if not restored:
+                await session_manager.remove_session(session_id)
                 raise HTTPException(
-                    status_code=503, detail="Sandbox state is unavailable"
+                    status_code=503,
+                    detail="Sandbox is unavailable: saved configuration is invalid",
                 )
+        session.is_sandbox = True
+        if session.checkpoint is None:
             attach_checkpoint(session, db)
-        else:
-            session_manager.get_session(str(tut.id)).is_sandbox = True
         return {"session_id": tut.id}
 
 
@@ -560,6 +580,44 @@ async def update_session_state(
         raise HTTPException(status_code=409, detail=str(error)) from error
 
     return {"session_id": session_id, "state": body.state}
+
+
+@router.post("/sessions/{session_id}/close")
+async def close_session(
+    session_id: int,
+    user_id: int = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    saved = get_session(db, session_id)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if saved.creatorID != user_id:
+        raise HTTPException(status_code=403, detail="Only the host can close a session")
+    sandbox = get_sandbox_session(db, user_id)
+    if sandbox is not None and sandbox.id == saved.id:
+        raise HTTPException(status_code=400, detail="Use Exit to leave Sandbox")
+    runtime = session_manager.get_session(str(session_id))
+    state = (
+        "finished"
+        if (
+            (runtime != "404" and runtime.state == "finished")
+            or saved.state == "finished"
+        )
+        else "closed"
+    )
+    if runtime != "404":
+        if not session_manager.persist_session(runtime, state=state, db=db):
+            raise HTTPException(status_code=500, detail="Could not close session")
+        for websocket in list(runtime.connections):
+            try:
+                await websocket.close(code=1001)
+            except Exception:
+                pass
+        await session_manager.remove_session(str(session_id))
+    else:
+        saved.state = state
+        db.commit()
+    return {"session_id": str(session_id), "state": state}
 
 
 @router.post("/sessions/{session_id}/save")

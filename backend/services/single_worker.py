@@ -4,13 +4,13 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
+from config import Settings, load_settings
 from db.session import engine
 
 
-def _runtime_lock_path() -> Path:
-    configured = os.environ.get("CYBERPLATFORM_RUNTIME_LOCK_FILE")
-    if configured:
-        return Path(configured).resolve()
+def _runtime_lock_path(settings: Settings) -> Path:
+    if settings.runtime_lock_file:
+        return settings.runtime_lock_file
     if engine.dialect.name == "sqlite" and engine.url.database:
         return Path(engine.url.database).resolve().with_suffix(".runtime.lock")
     raise RuntimeError(
@@ -19,24 +19,11 @@ def _runtime_lock_path() -> Path:
     )
 
 
-def _reject_worker_settings() -> None:
-    for name in ("WEB_CONCURRENCY", "UVICORN_WORKERS"):
-        value = os.environ.get(name)
-        if value is None:
-            continue
-        try:
-            count = int(value)
-        except ValueError as exc:
-            raise RuntimeError(f"{name} must be set to 1") from exc
-        if count != 1:
-            raise RuntimeError(f"{name}={value} is unsupported: run one backend worker")
-
-
 @contextmanager
 def single_game_worker():
     """Hold a process lock for the full ASGI lifespan."""
-    _reject_worker_settings()
-    path = _runtime_lock_path()
+    settings = load_settings()
+    path = _runtime_lock_path(settings)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as lock_file:
         lock_file.seek(0)

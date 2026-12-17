@@ -8,6 +8,7 @@ from .head import HeadPack
 from .ls import LsPack
 from .mkdir import MkdirPack
 from .pwd import PwdPack
+from .rm import RmPack
 from .sed import SedPack
 from .tail import TailPack
 from .touch import TouchPack
@@ -24,6 +25,7 @@ PACK_TYPES = {
     "head": HeadPack,
     "sed": SedPack,
     "mkdir": MkdirPack,
+    "rm": RmPack,
     "tail": TailPack,
     "touch": TouchPack,
 }

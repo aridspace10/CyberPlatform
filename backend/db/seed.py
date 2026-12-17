@@ -2,11 +2,12 @@ import json
 import os
 import secrets
 
+from config import BACKEND_DIR
 from db.authentication import hash_password, verify_password
 from db.modals import Scenario, User
 from sqlalchemy.orm import Session
 
-CONFIG_FOLDER = "./game/configs"
+CONFIG_FOLDER = BACKEND_DIR / "game" / "configs"
 
 
 def seed_db(db: Session, *, local_dev_login: bool = False):

@@ -65,7 +65,7 @@ test("command selection, per-command modes, and pool summary stay in sync", asyn
     try {
         const grep = ui.container.querySelector('[aria-label="grep command"]');
         const sed = ui.container.querySelector('[aria-label="sed command"]');
-        assert.match(ui.container.textContent, /1\/12 commands selected/);
+        assert.match(ui.container.textContent, /1\/13 commands selected/);
         await ui.click(grep.querySelector('input[type="checkbox"]'));
         await ui.click(sed.querySelector('input[type="checkbox"]'));
         assert.equal(grep.querySelector('input[type="checkbox"]').checked, false);
@@ -77,9 +77,9 @@ test("command selection, per-command modes, and pool summary stay in sync", asyn
         await ui.click(ui.button("Clear SED modes"));
         assert.match(ui.container.textContent, /0 selected modes/);
         await ui.click(ui.button("Select all commands"));
-        assert.match(ui.container.textContent, /12\/12 commands selected/);
+        assert.match(ui.container.textContent, /13\/13 commands selected/);
         await ui.click(ui.button("Clear all commands"));
-        assert.match(ui.container.textContent, /0\/12 commands selected/);
+        assert.match(ui.container.textContent, /0\/13 commands selected/);
     } finally { await ui.unmount(); }
 });
 
@@ -99,6 +99,49 @@ test("mkdir parent-directory mode is sent in session creation", async () => {
         await ui.setInput("#session-name", "Directory practice");
         await ui.click(ui.button("Create session"));
         assert.deepEqual(payload.config.commands.mkdir, { selected: true, options: ["Create Parents"] });
+        assert.match(ui.container.textContent, /Game opened/);
+    } finally { await ui.unmount(); }
+});
+
+test("difficulty defaults to Easy and the host can submit Hard", async () => {
+    let payload;
+    const ui = await renderForm(async (_url, options) => {
+        payload = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ session_id: 42 }) };
+    });
+    try {
+        const select = ui.container.querySelector("#session-difficulty");
+        assert.equal(select.value, "Easy");
+        assert.deepEqual([...select.options].map(option => option.value), ["Easy", "Medium", "Hard"]);
+        assert.match(ui.container.textContent, /Every question names the command/);
+        await act(async () => {
+            select.value = "Hard";
+            select.dispatchEvent(new window.Event("change", { bubbles: true }));
+        });
+        assert.match(ui.container.textContent, /Questions describe the task without command names/);
+        assert.match(ui.container.querySelector(".session-summary").textContent, /DifficultyHard/);
+        await ui.setInput("#session-name", "Hard practice");
+        await ui.click(ui.button("Create session"));
+        assert.equal(payload.config.options.difficulty, "Hard");
+    } finally { await ui.unmount(); }
+});
+
+test("rm recursive mode is sent in session creation", async () => {
+    let payload;
+    const ui = await renderForm(async (_url, options) => {
+        payload = JSON.parse(options.body);
+        return { ok: true, json: async () => ({ session_id: 42 }) };
+    });
+    try {
+        const rm = ui.container.querySelector('[aria-label="rm command"]');
+        const grep = ui.container.querySelector('[aria-label="grep command"]');
+        await ui.click(grep.querySelector('input[type="checkbox"]'));
+        await ui.click(rm.querySelector('input[type="checkbox"]'));
+        await ui.click(rm.querySelector(".command-expand"));
+        await ui.click(rm.querySelector(".option-row input"));
+        await ui.setInput("#session-name", "Cleanup practice");
+        await ui.click(ui.button("Create session"));
+        assert.deepEqual(payload.config.commands.rm, { selected: true, options: ["Remove Tree"] });
         assert.match(ui.container.textContent, /Game opened/);
     } finally { await ui.unmount(); }
 });

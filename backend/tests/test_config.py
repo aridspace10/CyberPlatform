@@ -12,6 +12,9 @@ def test_local_defaults_are_stable_and_require_no_secrets():
     assert settings.jwt_secret is None
     assert settings.database_path == BACKEND_DIR / "app.db"
     assert settings.log_dir == BACKEND_DIR / "logs" / "sessions"
+    assert settings.runtime_lock_file is None
+    assert settings.web_concurrency is None
+    assert settings.uvicorn_workers is None
     assert settings.smtp_port == 587
 
 
@@ -23,6 +26,9 @@ def test_settings_are_loaded_from_a_supplied_environment(tmp_path):
             "CYBERPLATFORM_CORS_ORIGINS": "https://one.example, https://two.example/",
             "CYBERPLATFORM_DATABASE_PATH": str(tmp_path / "data.db"),
             "CYBERPLATFORM_LOG_DIR": str(tmp_path / "logs"),
+            "CYBERPLATFORM_RUNTIME_LOCK_FILE": str(tmp_path / "game.lock"),
+            "WEB_CONCURRENCY": "1",
+            "UVICORN_WORKERS": "1",
             "CYBERPLATFORM_SMTP_SECURITY": "ssl",
             "CYBERPLATFORM_SMTP_PORT": "2465",
         }
@@ -31,6 +37,9 @@ def test_settings_are_loaded_from_a_supplied_environment(tmp_path):
     assert settings.cors_origins == ("https://one.example", "https://two.example")
     assert settings.database_path == tmp_path / "data.db"
     assert settings.log_dir == tmp_path / "logs"
+    assert settings.runtime_lock_file == tmp_path / "game.lock"
+    assert settings.web_concurrency == 1
+    assert settings.uvicorn_workers == 1
     assert settings.smtp_port == 2465
 
 
@@ -63,6 +72,13 @@ def test_production_rejects_database_inside_checkout(tmp_path):
         load_settings(values)
 
 
+def test_production_rejects_runtime_lock_inside_checkout(tmp_path):
+    values = _production_values(tmp_path)
+    values["CYBERPLATFORM_RUNTIME_LOCK_FILE"] = str(SOURCE_DIR / "game.lock")
+    with pytest.raises(ValueError, match="RUNTIME_LOCK_FILE"):
+        load_settings(values)
+
+
 @pytest.mark.parametrize(
     "override, error",
     [
@@ -71,6 +87,9 @@ def test_production_rejects_database_inside_checkout(tmp_path):
         ({"CYBERPLATFORM_DATABASE_PATH": "relative.db"}, "DATABASE_PATH"),
         ({"CYBERPLATFORM_SMTP_PORT": "0"}, "SMTP_PORT"),
         ({"CYBERPLATFORM_SMTP_SECURITY": "none"}, "SMTP_SECURITY"),
+        ({"CYBERPLATFORM_RUNTIME_LOCK_FILE": "relative.lock"}, "RUNTIME_LOCK_FILE"),
+        ({"WEB_CONCURRENCY": "2"}, "WEB_CONCURRENCY"),
+        ({"UVICORN_WORKERS": "many"}, "UVICORN_WORKERS"),
     ],
 )
 def test_invalid_settings_fail_with_actionable_name(override, error):

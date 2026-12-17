@@ -2,6 +2,9 @@ export const COMMANDS = {
     mkdir: { description: "Create directories", groups: [{ name: "Directories", options: [
         ["Create Parents", "Create missing parent directories along the path."],
     ] }] },
+    rm: { description: "Remove disposable files or folders", groups: [{ name: "Deletion", options: [
+        ["Remove Tree", "Remove a folder and its contents recursively."],
+    ] }] },
     pwd: { description: "Print the current directory after navigating to it", groups: [{ name: "Navigation", options: [
         ["Current Path", "Move to a target folder, then print its exact path."],
     ] }] },
